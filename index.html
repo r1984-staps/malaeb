@@ -13,8 +13,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,system-ui
 h1{margin:0;font-size:24px}h3{margin:0;font-size:17px}
 .m{color:var(--mut);font-size:13px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-nav{display:flex;gap:6px;margin:12px 0}
-nav button{flex:1;padding:10px 4px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);font:inherit;font-size:14px;border-radius:10px;cursor:pointer}
+nav{display:flex;gap:6px;margin:12px 0;overflow-x:auto}
+nav button{flex:1 0 auto;padding:10px 12px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);font:inherit;font-size:14px;border-radius:10px;cursor:pointer}
 nav button[aria-selected=true]{background:var(--pri);color:var(--onp);border-color:var(--pri)}
 .days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .day{flex:none;min-width:64px;padding:8px 12px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:10px;font:inherit;font-size:14px;line-height:1.3;cursor:pointer}
@@ -57,10 +57,10 @@ var sb=supabase.createClient('https://zfwrczottmbnbmzvtxyd.supabase.co','sb_publ
 var $=function(s){return document.querySelector(s)};
 var DN=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 var RN={coach:'مدرب',manager:'مسيّر النادي',owner:'مالك المنشأة',public_body:'هيئة عمومية',supervisor:'مشرف قطاعي'};
-var FT={stadium:'ملعب',hall:'قاعة',pool:'مسبح'};
+var FT={stadium:'ملعب',hall:'قاعة',pool:'مسبح',complex:'مركب جواري',pitch:'ساحة لعب',other:'أخرى'};
 var SN={pending:'بانتظار الاعتماد',approved:'معتمد',rejected:'مرفوض',cancelled:'ملغى'};
-var EM={'Invalid login credentials':'البريد أو كلمة المرور غير صحيحة.','User already registered':'هذا البريد مسجّل بالفعل، اضغط «دخول».','Email not confirmed':'أكّد بريدك من الرسالة المرسلة إليك أولًا.'};
-var st={tab:'book',day:0,halls:[],taken:{},me:null,rng:'n7'},pend=null;
+var EM={'Invalid login credentials':'البريد أو كلمة المرور غير صحيحة.','User already registered':'هذا البريد مسجّل بالفعل، اضغط «دخول».','Email not confirmed':'أكّد بريدك من الرسالة المرسلة إليك أولًا، أو اضغط «إعادة الإرسال» أدناه.','email rate limit exceeded':'تجاوزتَ حد رسائل البريد، حاول بعد قليل.','Email address not authorized':'خدمة البريد غير مهيّأة لهذا العنوان بعد.'};
+var st={tab:'book',day:0,halls:[],taken:{},me:null,rng:'n7',f:{type:'',commune:''},inv:[],act:null,q:''},pend=null;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function dkey(i){var d=new Date();d.setDate(d.getDate()+i);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function toast(m){var x=$('#toast');x.textContent=m;x.className='on';setTimeout(function(){x.className=''},2400)}
@@ -73,7 +73,7 @@ async function route(s){
  st.me=p.data||{id:s.user.id,full_name:'',role:'coach'};
  if(st.me.role=='supervisor')st.tab='rep';
  var h=await sb.from('halls').select('*,operators(name)').order('id');
- st.halls=h.data||[];
+ setHalls(h.data);
  await loadTaken();main();
 }
 async function loadTaken(){
@@ -81,11 +81,11 @@ async function loadTaken(){
  st.taken={};(r.data||[]).forEach(function(x){st.taken[x.hall_id+'-'+x.hour]=1});
 }
 function authView(){
- $('#app').innerHTML='<h1>ملاعب</h1><p class="m">سجّل الدخول لحجز القاعات وإدارة طلبات ناديك.</p><div class="c"><label for="fn">الاسم الكامل (للتسجيل الجديد فقط)</label><input id="fn" autocomplete="name"><label for="em">البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="email"><label for="pw">كلمة المرور (6 أحرف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="current-password"><div class="er" id="er" role="alert"></div><div class="row"><button class="b p" data-a="in">دخول</button><button class="b" data-a="up">إنشاء حساب</button></div></div>';
+ $('#app').innerHTML='<h1>ملاعب</h1><p class="m">سجّل الدخول لحجز القاعات وإدارة طلبات ناديك.</p><div class="c"><label for="fn">الاسم الكامل (للتسجيل الجديد فقط)</label><input id="fn" autocomplete="name"><label for="em">البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="email"><label for="pw">كلمة المرور (6 أحرف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="current-password"><div class="er" id="er" role="alert"></div><div class="row"><button class="b p" data-a="in">دخول</button><button class="b" data-a="up">إنشاء حساب</button></div><button class="cx" style="margin-top:12px" data-a="resend">لم يصلك رابط التأكيد؟ إعادة الإرسال</button></div>';
 }
 function tabBtn(k,l){return '<button data-tab="'+k+'" aria-selected="'+(st.tab==k)+'">'+l+'</button>'}
 function main(){
- $('#app').innerHTML='<div class="top"><div><h1>ملاعب</h1><div class="m">'+esc(st.me.full_name)+' • '+(RN[st.me.role]||'')+'</div></div><button class="b" style="flex:none" data-a="out">خروج</button></div><nav>'+(st.me.role=='supervisor'?tabBtn('rep','التقارير'):'')+tabBtn('book','الحجز')+(st.me.role=='supervisor'?'':tabBtn('mine','حجوزاتي'))+(isStaff()?tabBtn('req','الطلبات')+tabBtn('rep','التقارير'):'')+'</nav><div id="v"></div>';
+ $('#app').innerHTML='<div class="top"><div><h1>ملاعب</h1><div class="m">'+esc(st.me.full_name)+' • '+(RN[st.me.role]||'')+'</div></div><button class="b" style="flex:none" data-a="out">خروج</button></div><nav>'+(st.me.role=='supervisor'?tabBtn('rep','التقارير'):'')+tabBtn('book','الحجز')+(st.me.role=='supervisor'?'':tabBtn('mine','حجوزاتي'))+(isStaff()?tabBtn('req','الطلبات')+tabBtn('rep','التقارير'):'')+(st.me.role=='owner'?tabBtn('usr','المستخدمون'):'')+(st.me.role!='supervisor'?tabBtn('eq','العتاد'):'')+(st.me.role=='owner'||st.me.role=='manager'?tabBtn('hl','القاعات'):'')+(st.me.role=='supervisor'||isStaff()?tabBtn('inv','الجرد'):'')+(st.me.is_admin?tabBtn('adm','المشرفون'):'')+'</nav><div id="v"></div>';
  view();
 }
 function bookHtml(){
@@ -117,7 +117,7 @@ async function view(){
  document.querySelectorAll('nav button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.tab==st.tab)});
  if(st.tab=='book'){v.innerHTML=bookHtml();return}
  v.innerHTML='<div class="empty">جارٍ التحميل...</div>';
- var h=st.tab=='mine'?await mineHtml():st.tab=='rep'?await repHtml():await reqHtml();
+ var h=st.tab=='mine'?await mineHtml():st.tab=='rep'?await repHtml():st.tab=='usr'?await usrHtml():st.tab=='eq'?await eqHtml():st.tab=='hl'?await hlHtml():st.tab=='inv'?await invHtml():st.tab=='adm'?await admHtml():await reqHtml();
  if($('#v'))$('#v').innerHTML=h;
 }
 function rangeDates(k){var a=0,b=6;if(k=='p30'){a=-29;b=0}else if(k=='n30'){b=29}return [dkey(a),dkey(b)]}
@@ -137,6 +137,67 @@ async function repHtml(){
  h+=grp(L,function(x){return FT[x.facility_type]},'حسب نوع المنشأة')+grp(L,function(x){return x.commune},'حسب البلدية')+grp(L,function(x){return x.operator_name},'حسب الجهة المسيّرة');
  h+='<section class="c"><h3>كل المنشآت</h3>'+L.map(function(x){var p=pct(x.approved,x.capacity);return '<div style="margin-top:10px"><div class="bk"><span>'+esc(x.hall_name)+'</span><span class="m">'+p+'%</span></div><div class="m">'+(FT[x.facility_type]||'')+' \u2022 '+esc(x.commune||'')+' \u2022 معتمد '+x.approved+' \u2022 بانتظار '+x.pending+'</div>'+bar(p)+'</div>'}).join('')+'</section>';
  return h}
+async function usrHtml(){
+ var r=await sb.from('profiles').select('id,full_name,role,operators(name)').order('created_at',{ascending:false});
+ if(r.error)return '<div class="er">'+esc(r.error.message)+'</div>';
+ var L=(r.data||[]).filter(function(u){return u.id!=st.me.id});
+ if(!L.length)return '<div class="empty">لا يوجد مستخدمون آخرون بعد.<br>اطلب منهم إنشاء حساب من الصفحة، ثم حدّد صفاتهم من هنا.</div>';
+ return '<p class="m">حدّد صفة كل مستخدم. «مسيّر النادي» يُربط بجهتك تلقائيًا.</p>'+L.map(function(u){
+  var fixed=u.role=='owner'||u.role=='supervisor';
+  var ctl=fixed?'<span class="m">'+RN[u.role]+'</span>':'<select data-u="'+u.id+'">'+['coach','manager','public_body'].map(function(k){return '<option value="'+k+'"'+(u.role==k?' selected':'')+'>'+RN[k]+'</option>'}).join('')+'</select><button class="b p" data-su="'+u.id+'" style="flex:none;padding:8px 16px">حفظ</button>';
+  return '<div class="c"><div class="bk"><h3>'+esc(u.full_name||'بدون اسم')+'</h3>'+(u.operators?'<span class="m">'+esc(u.operators.name)+'</span>':'')+'</div><div class="row" style="margin-top:10px;align-items:center">'+ctl+'</div></div>'}).join('');
+}
+var EQS={pending:'قيد المراجعة',approved:'موافَق عليه',rejected:'مرفوض'};
+async function reloadHalls(){var h=await sb.from('halls').select('*,operators(name)').order('id');setHalls(h.data)}
+async function eqHtml(){
+ var f='<section class="c"><h3>طلب عتاد جديد</h3><label for="qh">القاعة</label><select id="qh">'+st.halls.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>'}).join('')+'</select><label for="qi">نوع العتاد</label><input id="qi" list="ql" placeholder="مثال: كرات تدريب"><datalist id="ql"><option value="كرات"><option value="شباك مرمى"><option value="أقماع تدريب"><option value="أطقم ملابس"><option value="حقيبة إسعافات"></datalist><label for="qn">الكمية</label><input id="qn" type="number" inputmode="numeric" min="1" value="1"><label for="qt">ملاحظة (اختياري)</label><input id="qt"><div class="er" id="e3" role="alert"></div><div class="row"><button class="b p" data-a="addeq">إرسال الطلب</button></div></section>';
+ var r=await sb.from('equipment_requests').select('*,halls(name),profiles(full_name)').order('created_at',{ascending:false});
+ if(r.error)return f+'<div class="er">'+esc(r.error.message)+'</div>';
+ var L=r.data||[],own=st.me.role=='owner';
+ if(!L.length)return f+'<div class="empty">لا توجد طلبات عتاد بعد.</div>';
+ return f+'<h3 style="margin-top:16px">الطلبات</h3>'+L.map(function(q){
+  var act=own&&q.status=='pending'?'<div class="row" style="margin-top:10px"><button class="b p" data-ea="'+q.id+'">موافقة</button><button class="b" data-er="'+q.id+'">رفض</button></div>':(q.requested_by==st.me.id&&q.status=='pending'?'<button class="cx" data-ed="'+q.id+'">حذف الطلب</button>':'');
+  return '<div class="c"><h3>'+esc(q.item)+' \u00d7 '+q.quantity+'</h3><div class="m">'+esc((q.halls||{}).name)+' \u2022 '+esc((q.profiles||{}).full_name||'')+' \u2022 '+EQS[q.status]+(q.note?' \u2022 '+esc(q.note):'')+'</div>'+act+'</div>'}).join('')}
+async function hlHtml(){
+ var mine=st.halls.filter(function(x){return x.operator_id&&x.operator_id==st.me.operator_id});
+ var f='<section class="c"><h3>إضافة قاعة جديدة</h3><label for="hn">اسم القاعة</label><input id="hn"><label for="hf">النوع</label><select id="hf"><option value="hall">قاعة</option><option value="stadium">ملعب</option><option value="pool">مسبح</option><option value="complex">مركب جواري</option></select><label for="hs">الرياضة</label><input id="hs" list="hl2"><datalist id="hl2"><option value="كرة القدم"><option value="كرة اليد"><option value="كرة السلة"><option value="التنس"><option value="السباحة"></datalist><label for="hc">البلدية</label><input id="hc"><label for="hp">سعر الساعة (دج)</label><input id="hp" type="number" inputmode="numeric" min="0"><label for="ho">ساعة الفتح</label><input id="ho" type="number" min="0" max="23" value="8"><label for="hx">ساعة الإغلاق</label><input id="hx" type="number" min="1" max="24" value="22"><div class="er" id="e3" role="alert"></div><div class="row"><button class="b p" data-a="addhall">حفظ القاعة</button></div></section>';
+ var list='<h3 style="margin-top:16px">قاعات جهتك</h3>'+(mine.length?mine.map(function(x){return '<div class="c"><h3>'+esc(x.name)+'</h3><div class="m">'+(FT[x.facility_type]||'')+' \u2022 '+esc(x.sport)+' \u2022 '+esc(x.commune||'')+' \u2022 '+Number(x.price_hour).toLocaleString('ar-DZ')+' دج \u2022 '+x.open_hour+':00 إلى '+x.close_hour+':00</div></div>'}).join(''):'<div class="empty">لا توجد قاعات مرتبطة بجهتك بعد.</div>');
+ return f+list}
+function setHalls(d){d=d||[];st.halls=d.filter(function(x){return x.bookable!==false});st.inv=d.filter(function(x){return x.code})}
+function setF(k,v){st.f[k]=v;view()}
+function invAct(x){
+ if(st.me.role!='owner')return '';
+ if(x.bookable===false){
+  if(st.act==x.id)return '<div style="margin-top:10px;border-top:1px solid var(--ln);padding-top:6px"><label for="ap">سعر الساعة (دج)</label><input id="ap" type="number" inputmode="numeric" min="0"><label for="ao">ساعة الفتح</label><input id="ao" type="number" min="0" max="23" value="8"><label for="ax">ساعة الإغلاق</label><input id="ax" type="number" min="1" max="24" value="22"><div class="er" id="e4" role="alert"></div><div class="row"><button class="b" data-actx="1">إلغاء</button><button class="b p" data-a="doact" data-hid="'+x.id+'">تفعيل للحجز</button></div></div>';
+  return '<div class="row" style="margin-top:10px"><button class="b p" data-act="'+x.id+'">تفعيل للحجز</button></div>'}
+ if(x.operator_id&&x.operator_id==st.me.operator_id)return '<div class="row" style="margin-top:10px"><button class="b" data-deact="'+x.id+'">إيقاف الحجز</button></div>';
+ return ''}
+function invCard(x){
+ var line=[FT[x.facility_type]||'',x.subtype||'',x.commune||'',x.daira||''].filter(Boolean).map(esc).join(' \u2022 ');
+ var det=[['الوصاية',x.tutelle],['التسيير',x.managing_entity||(x.operators&&x.operators.name)],['المالك',x.ownership],['العنوان',x.address],['السعة',x.capacity],['التحقق',x.verification]].filter(function(p){return p[1]}).map(function(p){return p[0]+': '+esc(p[1])}).join(' \u2022 ');
+ return '<div class="c"><div class="bk"><h3>'+esc(x.name)+'</h3><span class="m">'+esc(x.code)+'</span></div><div class="m">'+line+'</div>'+(det?'<div class="m" style="margin-top:4px">'+det+'</div>':'')+'<div class="m" style="margin-top:4px">الحالة: '+esc(x.operational_status||'يحتاج تأكيد')+(x.bookable===false?' \u2022 غير مفتوحة للحجز':' \u2022 مفتوحة للحجز')+'</div>'+(x.notes?'<div style="margin-top:6px;font-size:13px;color:var(--bad)">'+esc(x.notes)+'</div>':'')+invAct(x)+'</div>'}
+async function invHtml(){
+ var L=st.inv||[],f=st.f,types={},comms={};
+ L.forEach(function(x){types[x.facility_type]=(types[x.facility_type]||0)+1;comms[x.commune||'-']=1});
+ var chips='<div class="days"><button class="day" data-ft="" aria-pressed="'+(f.type=='')+'">الكل<small>'+L.length+'</small></button>'+Object.keys(types).map(function(k){return '<button class="day" data-ft="'+k+'" aria-pressed="'+(f.type==k)+'">'+(FT[k]||k)+'<small>'+types[k]+'</small></button>'}).join('')+'</div>';
+ var sel='<select onchange="setF(\'commune\',this.value)" style="margin-top:10px"><option value="">كل البلديات</option>'+Object.keys(comms).sort().map(function(c){return '<option'+(f.commune==c?' selected':'')+'>'+esc(c)+'</option>'}).join('')+'</select>';
+ var R=L.filter(function(x){return (!f.type||x.facility_type==f.type)&&(!f.commune||x.commune==f.commune)});
+ var need=R.filter(function(x){return x.operational_status=='يحتاج تأكيد'}).length,nt=R.filter(function(x){return x.notes}).length;
+ if(!L.length)return '<div class="empty">لا يوجد جرد مستورد بعد.<br>شغّل ملف inventory.sql في قاعدة البيانات.</div>';
+ return chips+sel+'<div class="stats">'+stat(R.length,'منشأة')+stat(need,'تحتاج تأكيدًا')+stat(nt,'عليها ملاحظات')+'</div>'+(R.length?R.map(invCard).join(''):'<div class="empty">لا توجد نتائج.</div>')}
+function setQ(v){st.q=v;view()}
+async function admHtml(){
+ var r=await sb.rpc('admin_list_users');
+ if(r.error)return '<div class="er">'+esc(r.error.message)+'</div>';
+ var U=r.data||[],q=(st.q||'').trim().toLowerCase();
+ var sup=U.filter(function(u){return u.role=='supervisor'});
+ var rest=U.filter(function(u){return u.role!='supervisor'&&u.id!=st.me.id&&(!q||((u.full_name||'')+' '+(u.email||'')).toLowerCase().indexOf(q)>=0)});
+ var h='<p class="m">المشرف القطاعي يقرأ كل المنشآت والتقارير والحجوزات فقط، دون حجز أو اعتماد. اطلب ممن تريد إضافته أن ينشئ حسابًا من صفحة الدخول أولًا، ثم ابحث عنه هنا.</p>';
+ h+='<section class="c"><h3>المشرفون الحاليون ('+sup.length+')</h3>'+(sup.length?sup.map(function(u){return '<div class="bk" style="margin-top:10px"><div><div>'+esc(u.full_name||'بدون اسم')+'</div><div class="m">'+esc(u.email)+'</div></div><button class="cx" data-sv="0:'+u.id+'">إزالة</button></div>'}).join(''):'<div class="m" style="margin-top:8px">لا يوجد مشرفون بعد.</div>')+'</section>';
+ h+='<section class="c"><h3>إضافة مشرف</h3><input id="sq" value="'+esc(st.q)+'" placeholder="ابحث بالاسم أو البريد" onchange="setQ(this.value)" style="margin-top:8px">'+(rest.length?rest.map(function(u){
+  var btn=u.role=='owner'?'<span class="m">'+RN[u.role]+'</span>':'<button class="b p" style="flex:none;padding:8px 14px" data-sv="1:'+u.id+'">جعله مشرفًا</button>';
+  return '<div class="bk" style="margin-top:12px"><div><div>'+esc(u.full_name||'بدون اسم')+'</div><div class="m">'+esc(u.email)+' \u2022 '+(RN[u.role]||u.role)+'</div></div>'+btn+'</div>'}).join(''):'<div class="empty">لا توجد نتائج.</div>')+'</section>';
+ return h}
 async function setStatus(id,s,msg){
  var r=await sb.from('reservations').update({status:s}).eq('id',id);
  if(r.error){toast(r.error.message);return}
@@ -150,7 +211,7 @@ document.addEventListener('click',async function(e){
   if(a.a=='up'&&fn.length<3){er.textContent='أدخل اسمك الكامل للتسجيل.';return}
   er.style.color='var(--mut)';er.textContent='جارٍ المعالجة...';t.disabled=true;
   try{
-   var r=a.a=='in'?await sb.auth.signInWithPassword({email:em,password:pw}):await sb.auth.signUp({email:em,password:pw,options:{data:{full_name:fn}}});
+   var r=a.a=='in'?await sb.auth.signInWithPassword({email:em,password:pw}):await sb.auth.signUp({email:em,password:pw,options:{data:{full_name:fn},emailRedirectTo:location.origin+location.pathname}});
    er.style.color='';
    if(r.error){er.textContent=EM[r.error.message]||('خطأ: '+r.error.message);t.disabled=false;return}
    var u=r.data.user;
@@ -159,7 +220,40 @@ document.addEventListener('click',async function(e){
    er.style.color='var(--mut)';er.textContent='تم. جارٍ فتح حسابك...';
   }catch(x){er.style.color='';er.textContent='تعذّر الاتصال: '+x.message}
   t.disabled=false;
+ }else if(a.a=='resend'){var er6=$('#er'),em6=$('#em').value.trim();er6.style.color='';
+  if(!em6){er6.textContent='اكتب بريدك أولًا.';return}
+  var r6=await sb.auth.resend({type:'signup',email:em6,options:{emailRedirectTo:location.origin+location.pathname}});
+  er6.textContent=r6.error?('خطأ: '+(EM[r6.error.message]||r6.error.message)):'إن كان الحساب غير مؤكد فقد أُعيد إرسال الرابط. تفقّد بريدك وصندوق الرسائل غير المرغوبة.'
  }else if(a.a=='out'){await sb.auth.signOut()}
+ else if(a.a=='addeq'){var er2=$('#e3');er2.textContent='';var it=$('#qi').value.trim(),q=parseInt($('#qn').value,10),hid=+$('#qh').value;
+  if(!it){er2.textContent='حدّد نوع العتاد.';return}
+  if(isNaN(q)||q<1){er2.textContent='أدخل كمية صحيحة (1 فأكثر).';return}
+  var r2=await sb.from('equipment_requests').insert({hall_id:hid,requested_by:st.me.id,item:it,quantity:q,note:$('#qt').value.trim()||null});
+  if(r2.error){er2.textContent=r2.error.message;return}
+  toast('أُرسل طلب العتاد');view()}
+ else if(a.a=='addhall'){var e3=$('#e3');e3.textContent='';var nm=$('#hn').value.trim(),sp=$('#hs').value.trim(),cm=$('#hc').value.trim(),pr=parseInt($('#hp').value,10),o=parseInt($('#ho').value,10),c=parseInt($('#hx').value,10);
+  if(nm.length<3){e3.textContent='أدخل اسم القاعة (3 أحرف على الأقل).';return}
+  if(!sp){e3.textContent='حدّد الرياضة.';return}
+  if(isNaN(pr)||pr<0){e3.textContent='أدخل سعر الساعة بالأرقام.';return}
+  if(isNaN(o)||isNaN(c)||o<0||c>24||o>=c){e3.textContent='ساعة الإغلاق يجب أن تكون بعد ساعة الفتح (بين 0 و24).';return}
+  if(!st.me.operator_id){e3.textContent='حسابك غير مرتبط بجهة مسيّرة بعد.';return}
+  var r3=await sb.from('halls').insert({name:nm,sport:sp,price_hour:pr,open_hour:o,close_hour:c,facility_type:$('#hf').value,commune:cm||null,operator_id:st.me.operator_id});
+  if(r3.error){e3.textContent=r3.error.message;return}
+  await reloadHalls();toast('تمت إضافة القاعة');view()}
+ else if(a.ea||a.er){var rq=await sb.from('equipment_requests').update({status:a.ea?'approved':'rejected'}).eq('id',a.ea||a.er);if(rq.error){toast(rq.error.message);return}toast(a.ea?'تمت الموافقة':'تم الرفض');view()}
+ else if(a.ed){var rd=await sb.from('equipment_requests').delete().eq('id',a.ed);if(rd.error){toast(rd.error.message);return}toast('تم حذف الطلب');view()}
+ else if(a.su){var sl=document.querySelector('select[data-u="'+a.su+'"]');var rr=await sb.rpc('set_user_role',{p_user:a.su,p_role:sl.value});if(rr.error){toast(rr.error.message);return}toast('تم حفظ الصفة');view()}
+ else if(a.sv){var pr=a.sv.split(':');var rs=await sb.rpc('admin_set_supervisor',{p_user:pr[1],p_on:pr[0]=='1'});if(rs.error){toast(rs.error.message);return}toast(pr[0]=='1'?'أُضيف مشرفًا':'أُزيل من الإشراف');view()}
+ else if(a.act){st.act=+a.act;view()}
+ else if(a.actx){st.act=null;view()}
+ else if(a.a=='doact'){var e4=$('#e4');e4.textContent='';var vp=parseInt($('#ap').value,10),vo=parseInt($('#ao').value,10),vx=parseInt($('#ax').value,10);
+  if(isNaN(vp)||vp<0){e4.textContent='أدخل سعر الساعة بالأرقام.';return}
+  if(isNaN(vo)||isNaN(vx)||vo<0||vx>24||vo>=vx){e4.textContent='ساعة الإغلاق يجب أن تكون بعد ساعة الفتح (بين 0 و24).';return}
+  var r4=await sb.rpc('activate_hall',{p_hall:+a.hid,p_price:vp,p_open:vo,p_close:vx});
+  if(r4.error){e4.textContent=r4.error.message;return}
+  st.act=null;await reloadHalls();toast('فُتحت المنشأة للحجز');view()}
+ else if(a.deact){var r5=await sb.rpc('deactivate_hall',{p_hall:+a.deact});if(r5.error){toast(r5.error.message);return}await reloadHalls();toast('أُوقف الحجز على المنشأة');view()}
+ else if(a.ft!==undefined){st.f.type=a.ft;view()}
  else if(a.rng){st.rng=a.rng;view()}
  else if(a.tab){st.tab=a.tab;view()}
  else if(a.d!==undefined&&t.classList.contains('day')){st.day=+a.d;await loadTaken();view()}
